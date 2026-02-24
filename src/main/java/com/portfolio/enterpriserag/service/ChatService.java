@@ -14,6 +14,7 @@ import org.springframework.ai.vectorstore.VectorStore;
 import org.springframework.ai.rag.Query;
 import org.springframework.ai.rag.preretrieval.query.transformation.QueryTransformer;
 import org.springframework.stereotype.Service;
+import reactor.core.publisher.Flux;
 
 import java.util.List;
 
@@ -27,46 +28,29 @@ public class ChatService {
             .maxMessages(20)
             .build();
 
-    public ChatService(VectorStore vectorStore, ChatClient.Builder chatClientBuilder, ChatModel chatModel) {
+    public ChatService(VectorStore vectorStore, ChatClient.Builder chatClientBuilder) {
         this.vectorStore = vectorStore;
 
-        ChatClient.Builder cleanExpanderBuilder = ChatClient.builder(chatModel);
+        // 1. The Blazing-Fast Programmatic Interceptor
+        // 0-second execution time. No LLM hallucinations.
+        QueryTransformer fastRewriter = (query) -> {
+            // ONLY append domain keywords, NO instructions!
+            String dynamicQuery = query.text() + " Mahabharata character biography, backstory, and family role";
 
-        QueryTransformer customRewriter = (query) -> {
-            String rewritePrompt = """
-                You are a precision enterprise search query optimizer. 
-                Take the user's search term and output 3 to 5 highly targeted keywords to search a document about the Mahabharata.
-                
-                CRITICAL RULES:
-                1. Focus ONLY on the primary subject of the user's query.
-                2. Do NOT add the names of other characters or broad concepts unless they are explicitly present in the user's original search.
-                3. Use synonyms, specific titles, or direct attributes of the subject.
-                4. Return ONLY a single line of space-separated keywords.
-                
-                User Search: %s
-                """.formatted(query.text());
-
-            String expandedText = cleanExpanderBuilder.build()
-                    .prompt()
-                    .user(rewritePrompt)
-                    .call()
-                    .content();
-
-            System.out.println("================ AI QUERY EXPANSION ================");
-            System.out.println("Original: " + query.text());
-            System.out.println("Expanded: " + expandedText);
-            System.out.println("====================================================");
-
-            return new Query(expandedText);
+            System.out.println("================ FAST QUERY AUGMENTATION ================");
+            System.out.println("Augmented: " + dynamicQuery);
+            return new Query(dynamicQuery);
         };
 
+        // 2. Reduce the chunks to 5 to speed up the LLM reading time
         VectorStoreDocumentRetriever documentRetriever = VectorStoreDocumentRetriever.builder()
                 .vectorStore(vectorStore)
-                .topK(15)
+                .topK(10)
                 .build();
 
+        // 3. Assemble the Advisor
         RetrievalAugmentationAdvisor advancedRagAdvisor = RetrievalAugmentationAdvisor.builder()
-                .queryTransformers(customRewriter) // Injected here!
+                .queryTransformers(fastRewriter)
                 .documentRetriever(documentRetriever)
                 .build();
 
@@ -91,23 +75,24 @@ public class ChatService {
                 .toList();
     }
 
-    public String generateAnswer(String userQuery, String conversationId) {
+    public Flux<String> generateStreamAnswer(String userQuery, String conversationId) {
         String systemPrompt = """
-                You are a helpful and analytical data extraction assistant.
-                Use ONLY the provided DOCUMENT CONTEXT and your CONVERSATION HISTORY to answer the user's question.
-                
-                RULES:
-                1. You are allowed to synthesize, summarize, and combine facts found within the context.
-                2. Do NOT use outside knowledge or prior training.
-                3. If the context is completely irrelevant and contains no clues to the user's question, politely explain that the document doesn't contain the answer.
-                """;
+            You are a highly accurate and engaging historian. You will answer the user's question using ONLY the provided DOCUMENT CONTEXT.
+            
+            To prevent mixing up complex character relationships, you must adhere to this thought process:
+            1. VERIFY: Carefully trace the exact lineage in the text. Who is the father? Who is the mother? Who is divine? Who is human?
+            2. ISOLATE: Do not assume relationships based on proximity. If two characters are in the same scene, do not assume they are parent and child unless explicitly stated.
+            3. DRAFT: Write an engaging 3 to 4 sentence biography based strictly on your verified facts.
+            
+            Do not guess. Do not hallucinate. Tell an engaging story using only the truth found in the context.
+            """;
 
 
         return chatClient.prompt()
                 .system(systemPrompt)
                 .user(userQuery)
                 .advisors(a -> a.param(ChatMemory.CONVERSATION_ID, conversationId))
-                .call()
+                .stream()
                 .content();
     }
 }
