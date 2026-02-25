@@ -5,7 +5,6 @@ import org.springframework.ai.chat.client.advisor.MessageChatMemoryAdvisor;
 import org.springframework.ai.chat.memory.ChatMemory;
 import org.springframework.ai.chat.memory.InMemoryChatMemoryRepository;
 import org.springframework.ai.chat.memory.MessageWindowChatMemory;
-import org.springframework.ai.chat.model.ChatModel;
 import org.springframework.ai.document.Document;
 import org.springframework.ai.rag.advisor.RetrievalAugmentationAdvisor;
 import org.springframework.ai.rag.retrieval.search.VectorStoreDocumentRetriever;
@@ -31,8 +30,6 @@ public class ChatService {
     public ChatService(VectorStore vectorStore, ChatClient.Builder chatClientBuilder) {
         this.vectorStore = vectorStore;
 
-        // 1. The Blazing-Fast Programmatic Interceptor
-        // 0-second execution time. No LLM hallucinations.
         QueryTransformer fastRewriter = (query) -> {
             // ONLY append domain keywords, NO instructions!
             String dynamicQuery = query.text() + " Mahabharata character biography, backstory, and family role";
@@ -42,13 +39,11 @@ public class ChatService {
             return new Query(dynamicQuery);
         };
 
-        // 2. Reduce the chunks to 5 to speed up the LLM reading time
         VectorStoreDocumentRetriever documentRetriever = VectorStoreDocumentRetriever.builder()
                 .vectorStore(vectorStore)
-                .topK(10)
+                .topK(15)
                 .build();
 
-        // 3. Assemble the Advisor
         RetrievalAugmentationAdvisor advancedRagAdvisor = RetrievalAugmentationAdvisor.builder()
                 .queryTransformers(fastRewriter)
                 .documentRetriever(documentRetriever)

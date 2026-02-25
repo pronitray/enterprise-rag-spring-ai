@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Raw Stream Diagnostic</title>
+</head>
+<body>
+<h2>Raw Stream Fetcher</h2>
+
+<input type="text" id="queryInput" placeholder="Enter query..." size="50">
+<button onclick="startRawFetch()">Fetch</button>
+
+<hr>
+
+<pre id="rawOutput" style="background: #f4f4f4; padding: 10px; min-height: 200px; white-space: pre-wrap;"></pre>
+
+<script>
+    function startRawFetch() {
+        const query = document.getElementById('queryInput').value;
+        if (!query) return;
+
+        const output = document.getElementById('rawOutput');
+        output.textContent = 'Connecting to Spring Boot...\n\n';
+
+        // 1. The URL to your backend
+        const url = `http://localhost:8080/api/chat/stream?query=${encodeURIComponent(query)}&chatId=diagnostic-1`;
+
+        // 2. The native EventSource API
+        const eventSource = new EventSource(url);
+
+        // 3. Catch the chunks as they arrive
+        eventSource.onmessage = function(event) {
+            // We just append exactly what the browser natively decoded
+            output.textContent += event.data;
+
+            // We also log it to the console so you can inspect the exact tokens
+            console.log("Chunk:", event.data);
+        };
+
+        // 4. Close the connection when done
+        eventSource.onerror = function() {
+            output.textContent += '\n\n[Stream Finished]';
+            eventSource.close();
+        };
+    }
+</script>
+</body>
+</html>
